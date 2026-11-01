@@ -43,7 +43,8 @@ void spoof_virtual_maps(const char *path, bool clear_write_permission) {
         void *addr = (void *) map.start;
         size_t size = map.end - map.start;
 
-        if (strstr(map.path.c_str(), path)) {
+        const bool target_mapping = strstr(map.path.c_str(), path) != nullptr;
+        if (target_mapping) {
             LOGV("spoofing entry path contaning string %s", map.path.c_str());
             // Create an anonymous mapping to hold a copy of the original data
             void *copy = mmap(nullptr, size, PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
@@ -70,7 +71,8 @@ void spoof_virtual_maps(const char *path, bool clear_write_permission) {
             prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, addr, size, "dalvik-DEX data");
         }
 
-        if (clear_write_permission && map.path.size() > 0 &&
+        // Preserve mutable state owned by other instrumentation.
+        if (clear_write_permission && target_mapping &&
             (map.perms & (PROT_READ | PROT_WRITE | PROT_EXEC)) ==
                 (PROT_READ | PROT_WRITE | PROT_EXEC)) {
             LOGV("clearing write permission for entry %s", map.path.c_str());

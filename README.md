@@ -1,5 +1,34 @@
 # NeoZygisk
 
+## Frida compatibility branch
+
+The `frida-compat` branch in [Jordan231111/NeoZygisk](https://github.com/Jordan231111/NeoZygisk/tree/frida-compat) carries a narrow fix on upstream `edfa820` (v2.4, build 298). NeoZygisk's mapping cleanup previously removed write permission from every named RWX page, including Frida's mutable Zymbiote state in a media-library page. Permission changes now apply only to mappings selected by the cleanup's existing path matcher.
+
+Build the ARM64 loader with CMake, Ninja, and the upstream-pinned Android NDK r27c:
+
+```sh
+git submodule update --init --recursive
+export ANDROID_NDK_ROOT=/path/to/android-ndk-r27c
+./compat/build.sh
+./compat/test.sh YOUR_ADB_SERIAL
+```
+
+`libzygisk.so` is generated locally and excluded from Git. The branch's **Frida compatibility loader** workflow publishes the loader and regression executable as downloadable artifacts. The regression uses the real cleanup function to check selected RWX pages, selected RW pages, unrelated named RWX pages, anonymous pages, and data preservation. It runs in its own process and removes its device staging directory.
+
+The build label includes the current Git revision. Set `NEOZYGISK_COMPAT_VERSION` to reproduce a specific label. This loader-only build is intended for the matching v2.4-298 installation; the upstream Gradle build remains available for complete module packages. Existing MuMu verification covered cold app starts and Frida native/Java/IL2CPP attachment with SELinux enforcing.
+
+Keep `origin` pointed at the Jordan231111 fork and `upstream` at JingMatrix. To maintain the branch without rewriting shared history:
+
+```sh
+git fetch upstream
+git merge upstream/master
+./compat/build.sh
+./compat/test.sh YOUR_ADB_SERIAL
+git push origin frida-compat
+```
+
+When advancing the upstream base, update the base version in `compat/build.sh` and qualify the resulting loader against that installation.
+
 NeoZygisk is a Zygote injection module, implemented via [`ptrace`](https://man7.org/linux/man-pages/man2/ptrace.2.html), that provides Zygisk API support for APatch and KernelSU.
 It also functions as a powerful replacement for Magisk's built-in Zygisk.
 
