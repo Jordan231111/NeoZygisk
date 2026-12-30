@@ -31,7 +31,7 @@ val androidCompileSdkVersion by extra(36)
 val androidBuildToolsVersion by extra("36.0.0")
 // Don't update NDK unless after careful and detailed tests,
 // as explained in https://github.com/JingMatrix/NeoZygisk/pull/36
-val androidCompileNdkVersion by extra("27.2.12479018")
+val androidCompileNdkVersion by extra("30.0.16248370")
 val androidSourceCompatibility by extra(JavaVersion.VERSION_21)
 val androidTargetCompatibility by extra(JavaVersion.VERSION_21)
 

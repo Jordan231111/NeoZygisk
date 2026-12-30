@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-ndk=${ANDROID_NDK_ROOT:-"$HOME/Library/Android/sdk/ndk/27.2.12479018"}
+ndk=${ANDROID_NDK_ROOT:-"$HOME/Library/Android/sdk/ndk/30.0.16248370"}
 revision=$(git -C "$repo" rev-parse --short=7 HEAD)
 version=${NEOZYGISK_COMPAT_VERSION:-"v2.4-298-$revision-frida-compat-release"}
-if ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018[[:space:]]*$' "$ndk/source.properties"; then
-    echo 'This compatibility build requires Android NDK 27.2.12479018.' >&2
+if ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*30\.0\.16248370[[:space:]]*$' "$ndk/source.properties"; then
+    echo 'This compatibility build requires Android NDK 30.0.16248370.' >&2
     exit 1
 fi
 cmake -S "$repo/compat" -B "$repo/build/compat-release" -G Ninja \

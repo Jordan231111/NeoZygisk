@@ -1,4 +1,5 @@
 #include "files.hpp"
+#include <cstdlib>
 
 #include <sys/sysmacros.h>
 
