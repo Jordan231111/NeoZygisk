@@ -1,72 +1,55 @@
-# NeoZygisk
+# NeoZygisk for Frida
 
-## Frida compatibility branch
+NeoZygisk provides Zygisk module loading through Zygote injection. The `frida-compat` branch restricts mapping-permission cleanup to the mappings selected by the module's cleanup rules, preserving unrelated mutable mappings used by Frida.
 
-The `frida-compat` branch in [Jordan231111/NeoZygisk](https://github.com/Jordan231111/NeoZygisk/tree/frida-compat) carries a narrow fix on upstream `edfa820` (v2.4, build 298). NeoZygisk's mapping cleanup previously removed write permission from every named RWX page, including Frida's mutable Zymbiote state in a media-library page. Permission changes now apply only to mappings selected by the cleanup's existing path matcher.
+Use the [frida-compat branch](https://github.com/Jordan231111/NeoZygisk/tree/frida-compat) for the ARM64 compatibility-loader build. The commands below run from that branch's checkout.
 
-Build the ARM64 loader with CMake, Ninja, and the upstream-pinned Android NDK r27c:
+## Requirements
+
+- Android NDK **30.0.16248370**
+- CMake **3.22.1 or later** and Ninja
+- Initialized Git submodules
+- ADB and an explicitly selected rooted test device for the device regression
+
+## Build the ARM64 loader
 
 ```sh
 git submodule update --init --recursive
-export ANDROID_NDK_ROOT=/path/to/android-ndk-r27c
+export ANDROID_NDK_ROOT="$HOME/Library/Android/sdk/ndk/30.0.16248370"
 ./compat/build.sh
-./compat/test.sh YOUR_ADB_SERIAL
 ```
 
-`libzygisk.so` is generated locally and excluded from Git. The branch's **Frida compatibility loader** workflow publishes the loader and regression executable as downloadable artifacts. The regression uses the real cleanup function to check selected RWX pages, selected RW pages, unrelated named RWX pages, anonymous pages, and data preservation. It runs in its own process and removes its device staging directory.
+Set `ANDROID_NDK_ROOT` to the location of that exact NDK on your host. The script checks the revision before building for `arm64-v8a` and Android API 26.
 
-The build label includes the current Git revision. Set `NEOZYGISK_COMPAT_VERSION` to reproduce a specific label. This loader-only build is intended for the matching v2.4-298 installation; the upstream Gradle build remains available for complete module packages. Existing MuMu verification covered cold app starts and Frida native/Java/IL2CPP attachment with SELinux enforcing.
+Outputs:
 
-Keep `origin` pointed at the Jordan231111 fork and `upstream` at JingMatrix. To maintain the branch without rewriting shared history:
+- `libzygisk.so` — ARM64 loader
+- `build/compat-release/cleanup_test` — device regression executable
+
+`NEOZYGISK_BUILD_JOBS` controls build parallelism. `NEOZYGISK_COMPAT_VERSION` sets the build label; its default includes the Git revision. Match the loader to the installed NeoZygisk module's interfaces and record its hash before deployment.
+
+The **Frida compatibility loader** workflow builds these outputs and publishes them as GitHub Actions artifacts. Full module ZIPs use the project's Gradle build.
+
+## Device regression
+
+Select a disposable device and run:
 
 ```sh
-git fetch upstream
-git merge upstream/master
-./compat/build.sh
-./compat/test.sh YOUR_ADB_SERIAL
-git push origin frida-compat
+./compat/test.sh "$RE_ANDROID_SERIAL"
 ```
 
-When advancing the upstream base, update the base version in `compat/build.sh` and qualify the resulting loader against that installation.
+The regression exercises selected RWX mappings, selected RW mappings, unrelated named RWX mappings, anonymous mappings and data preservation. It runs in its own process and removes its staging directory.
 
-NeoZygisk is a Zygote injection module, implemented via [`ptrace`](https://man7.org/linux/man-pages/man2/ptrace.2.html), that provides Zygisk API support for APatch and KernelSU.
-It also functions as a powerful replacement for Magisk's built-in Zygisk.
+For MuMu, also run the Frida attach/spawn, Java/native hook, fork, background/resume and Gadget lifecycle checks with real SELinux enforcement. The [MuMu Frida guide](https://github.com/Jordan231111/KernelSU-Emulator/blob/main/docs/FRIDA.md) specifies the supported loader identity, runtime versions and qualification commands.
 
-## Core Principles
+## Module visibility settings
 
-NeoZygisk is engineered with four key objectives:
+For APatch or KernelSU, use the target application's **Umount modules** setting. For Magisk, configure its DenyList; leave Magisk's separate **Enforce DenyList** option disabled when NeoZygisk owns the namespace handling.
 
-1.  **API Compatibility:** Maintains full API compatibility with [Magisk's built-in Zygisk](https://github.com/topjohnwu/Magisk/tree/master/native/src/core/zygisk). The relevant API designs are mirrored in the source folder [injector](https://github.com/JingMatrix/NeoZygisk/tree/master/loader/src/injector) for reference.
-2.  **Minimalist Design:** Focuses on a lean and efficient implementation of the Zygisk API, avoiding feature bloat to ensure stability and performance.
-3.  **Trace Cleaning:** Guarantees the complete removal of its injection traces from application processes once all Zygisk modules are unloaded.
-4.  **Advanced Stealth:** Employs a sophisticated DenyList to provide granular control over root and module visibility, effectively hiding the traces of your root solution.
+NeoZygisk handles mount visibility through Zygote unmounting where its safety checks permit it, with per-process namespace switching as a fallback. Root authorization and filesystem access permissions remain separate controls. Check the actual target's behavior after changing its visibility settings.
 
-## The DenyList Explained
+## Development
 
-Modern systemless root solutions operate by creating overlay filesystems using [`mount`](https://man7.org/linux/man-pages/man8/mount.8.html) rather than directly modifying system partitions. The DenyList is a core feature designed to hide these modifications by precisely controlling the [mount namespaces](https://man7.org/linux/man-pages/man7/mount_namespaces.7.html) for each application process.
+Keep Frida compatibility changes on `frida-compat`. Validate the cleanup regression and the target application's Frida workflows for each loader revision. Keep upstream source updates separate from deployment and use the corresponding module package for ABI changes.
 
-Here is how NeoZygisk manages visibility for different application states:
-
-| Application State | Mount Namespace Visibility | Description & Use Case |
-| :--- | :--- | :--- |
-| **Granted Root Privileges** | Root Solution Mounts + Module Mounts | For trusted applications that require full root access to function correctly (e.g., advanced file managers). |
-| **On DenyList** | Clean, Unmodified Mount Namespace | Provides a pristine environment for applications that perform root detection. The app's root privileges might be revoked, and all traces of root and module mounts are hidden. |
-
-To achieve a clean mount namespace for applications on the DenyList, NeoZygisk employs two distinct strategies: a primary, aggressive approach and a reliable fallback.
-
-1.  **Direct Zygote Unmounting (Primary Strategy)**
-    As an experimental feature for bypassing advanced detection, NeoZygisk attempts to unmount all root-related traces directly from the zygote process itself. This cleans the environment *before* an application process is fully specialized, offering a potentially more robust hiding mechanism. To ensure system stability, this operation is only performed after a strict safety check. If a module is providing critical system resources (e.g., an overlay in `/product`), this direct unmount is aborted to prevent a zygote crash.
-
-2.  **Namespace Switching (Fallback Strategy)**
-    If the direct unmount strategy is aborted for safety, or if any traces failed to unmount, NeoZygisk reverts to its standard, reliable method. After an app process forks, the `setns` syscall is used to switch it into a cached, completely clean mount namespace, effectively isolating it from all system modifications.
-
-## Configuration
-
-To configure the DenyList for a specific application, use the appropriate setting within your root management app:
-
-*   **For APatch/KernelSU:** Enable the **`Umount modules`** option for your target application.
-*   **For Magisk:** Use the **`Configure DenyList`** menu.
-
-> **Important Note for Magisk Users**
->
-> The **`Enforce DenyList`** option in Magisk enables Magisk's *own* DenyList implementation. This is separate from NeoZygisk's functionality, is not guaranteed to hide all mount-related traces, and may conflict with NeoZygisk's hiding mechanisms. It is strongly recommended to leave this option disabled and rely solely on NeoZygisk's configuration.
+NeoZygisk is GPL-3.0 licensed. See [LICENSE](LICENSE).
